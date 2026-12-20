@@ -32,6 +32,7 @@ export interface RouteCheckpoint {
   lat: number;
   lon: number;
   time: string;
+  display_time: string;
   temp_c: number;
   visibility_m: number;
   pm25: number;
@@ -43,7 +44,11 @@ export interface RouteCheckpoint {
 export interface RouteForecast {
   origin: string;
   destination: string;
-  departure_time: string;
+  mode: "depart" | "arrive";
+  recommended_departure: string;
+  estimated_arrival: string;
+  estimated_duration_hrs: number;
+  duration_note: string;
   route_score: number;
   worst_visibility_m: number;
   avg_aqi: number;
@@ -63,12 +68,14 @@ export async function fetchDashboard(city: string): Promise<DashboardData> {
 export async function fetchRouteForecast(
   origin: string,
   destination: string,
-  departureTime: string
+  targetTime: string,
+  mode: "depart" | "arrive"
 ): Promise<RouteForecast> {
   const params = new URLSearchParams({
     origin,
     destination,
-    departure_time: departureTime,
+    target_time: targetTime,
+    mode,
   });
   const res = await fetch(`${API_BASE}/api/route?${params.toString()}`, {
     cache: "no-store",

@@ -127,9 +127,9 @@ export default function HomePage() {
                 {data?.display_name ?? city} • Winter Outlook
               </p>
               <h1 className="text-5xl font-bold leading-tight tracking-tight sm:text-6xl">
-                Plan your winter
+                Plan every winter
                 <br />
-                morning safely.
+                journey safely.
               </h1>
             </motion.div>
 

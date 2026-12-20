@@ -21,30 +21,52 @@ const BADGE_STYLES: Record<string, string> = {
   Severe: "bg-red-100 text-red-800",
 };
 
-function defaultDepartureTime() {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  d.setHours(7, 0, 0, 0);
+function toLocalInputValue(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-let cachedDefaultDeparture: string | null = null;
+function defaultDepartureTime(base: Date) {
+  const d = new Date(base);
+  d.setDate(d.getDate() + 1);
+  d.setHours(7, 0, 0, 0);
+  return toLocalInputValue(d);
+}
 
-function getClientDefaultDeparture() {
-  if (cachedDefaultDeparture === null) {
-    cachedDefaultDeparture = defaultDepartureTime();
+interface ClientTimeBounds {
+  defaultDeparture: string;
+  minDateTime: string;
+  maxDateTime: string;
+}
+
+const SERVER_TIME_BOUNDS: ClientTimeBounds = {
+  defaultDeparture: "",
+  minDateTime: "",
+  maxDateTime: "",
+};
+
+let cachedClientTimeBounds: ClientTimeBounds | null = null;
+
+function getClientTimeBounds(): ClientTimeBounds {
+  if (cachedClientTimeBounds === null) {
+    const now = new Date();
+    const maxDate = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    cachedClientTimeBounds = {
+      defaultDeparture: defaultDepartureTime(now),
+      minDateTime: toLocalInputValue(now),
+      maxDateTime: toLocalInputValue(maxDate),
+    };
   }
-  return cachedDefaultDeparture;
+  return cachedClientTimeBounds;
 }
 
 const emptySubscribe = () => () => {};
 
 export default function RoutePlanner() {
-  const defaultDeparture = useSyncExternalStore(
+  const { defaultDeparture, minDateTime, maxDateTime } = useSyncExternalStore(
     emptySubscribe,
-    getClientDefaultDeparture,
-    () => ""
+    getClientTimeBounds,
+    () => SERVER_TIME_BOUNDS
   );
   const [origin, setOrigin] = useState("jaipur");
   const [destination, setDestination] = useState("delhi");
@@ -53,11 +75,25 @@ export default function RoutePlanner() {
   const [result, setResult] = useState<RouteForecast | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [mode, setMode] = useState<"depart" | "arrive">("arrive");
 
   async function handleCheckRoute(e: React.FormEvent) {
     e.preventDefault();
     if (origin === destination) {
       setError("Please choose two different cities.");
+      return;
+    }
+    const selected = new Date(departureTime);
+    if (Number.isNaN(selected.getTime())) {
+      setError("Please select a valid date and time.");
+      return;
+    }
+    if (selected.getTime() < Date.now() - 60_000) {
+      setError("Please choose a time from now onwards.");
+      return;
+    }
+    if (selected.getTime() > Date.now() + 3 * 24 * 60 * 60 * 1000) {
+      setError("Forecasts are only available for the next 3 days.");
       return;
     }
     setLoading(true);
@@ -66,7 +102,8 @@ export default function RoutePlanner() {
       const data = await fetchRouteForecast(
         origin,
         destination,
-        departureTime || defaultDepartureTime()
+        departureTime,
+        mode
       );
       setResult(data);
     } catch {
@@ -89,9 +126,30 @@ export default function RoutePlanner() {
             </h2>
           </div>
           <p className="text-sm text-neutral-500">
-            Check fog visibility &amp; AQI for any upcoming departure time
+            Check fog visibility &amp; AQI for any time in the next 3 day
           </p>
         </div>
+        <div className="mb-5 inline-flex rounded-full bg-[#F5F5F2] p-1">
+            <button
+                type="button"
+                onClick={() => setMode("arrive")}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                mode === "arrive" ? "bg-neutral-900 text-white" : "text-neutral-600"
+                }`}
+            >
+                Arrive By (Suggest Departure)
+            </button>
+            <button
+                type="button"
+                onClick={() => setMode("depart")}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                mode === "depart" ? "bg-neutral-900 text-white" : "text-neutral-600"
+                }`}
+            >
+                Depart At
+            </button>
+        </div>
+
 
         <form onSubmit={handleCheckRoute} className="grid gap-3 md:grid-cols-12">
           <div className="md:col-span-3">
@@ -130,13 +188,16 @@ export default function RoutePlanner() {
 
           <div className="md:col-span-4">
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-neutral-500">
-              <CalendarClock className="h-3.5 w-3.5" /> Departure Date &amp; Time
+            <CalendarClock className="h-3.5 w-3.5" />{" "}
+            {mode === "arrive" ? "Arrival Date & Time" : "Departure Date & Time"}
             </label>
             <input
-              type="datetime-local"
-              value={departureTime}
-              onChange={(e) => setCustomDepartureTime(e.target.value)}
-              className="w-full rounded-2xl border border-neutral-200 bg-[#F9F9F7] px-4 py-3 text-base font-medium text-neutral-900 outline-none focus:border-neutral-900"
+            type="datetime-local"
+            min={minDateTime}
+            max={maxDateTime}
+            value={departureTime}
+            onChange={(e) => setCustomDepartureTime(e.target.value)}
+            className="w-full rounded-2xl border border-neutral-200 bg-[#F9F9F7] px-4 py-3 text-base font-medium text-neutral-900 outline-none focus:border-neutral-900"
             />
           </div>
 
@@ -179,6 +240,20 @@ export default function RoutePlanner() {
               </div>
             </div>
 
+            <div className="mb-5 rounded-2xl bg-neutral-900 p-5 text-white">
+            <p className="text-xs font-semibold uppercase tracking-widest text-amber-300">
+                {result.mode === "arrive" ? "Recommended Departure" : "Estimated Arrival"}
+            </p>
+            <p className="mt-1 text-2xl font-bold">
+                {result.recommended_departure} → {result.estimated_arrival}
+                <span className="ml-3 text-sm font-medium text-neutral-300">
+                (~{result.estimated_duration_hrs} hrs)
+                </span>
+            </p>
+            <p className="mt-1 text-sm text-neutral-300">{result.duration_note}</p>
+            </div>
+
+
             <div className="grid gap-4 md:grid-cols-3">
               {result.checkpoints.map((cp) => (
                 <div
@@ -186,9 +261,14 @@ export default function RoutePlanner() {
                   className="rounded-2xl border border-neutral-100 bg-[#F9F9F7] p-5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-neutral-900">
-                      {cp.label}
-                    </h3>
+                    <div>
+                      <h3 className="text-base font-bold text-neutral-900">
+                        {cp.label}
+                      </h3>
+                      <p className="text-xs font-medium text-neutral-500">
+                        {cp.display_time}
+                      </p>
+                    </div>
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-bold ${
                         BADGE_STYLES[cp.risk_level] || BADGE_STYLES.Moderate
