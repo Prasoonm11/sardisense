@@ -65,6 +65,25 @@ export async function fetchDashboard(city: string): Promise<DashboardData> {
   return res.json();
 }
 
+export async function fetchDashboardByCoords(
+  lat: number,
+  lon: number,
+  label = "Your Location"
+): Promise<DashboardData> {
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lon: String(lon),
+    label,
+  });
+  const res = await fetch(`${API_BASE}/api/dashboard/coords?${params.toString()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error("Failed to load location data");
+  }
+  return res.json();
+}
+
 export async function fetchRouteForecast(
   origin: string,
   destination: string,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Eye,
@@ -12,41 +12,180 @@ import {
   Bell,
   ArrowUpRight,
 } from "lucide-react";
-import { fetchDashboard, subscribeAlert, type DashboardData } from "@/lib/api";
+import {
+  fetchDashboard,
+  fetchDashboardByCoords,
+  subscribeAlert,
+  type DashboardData,
+} from "@/lib/api";
 import FogChart from "@/components/FogChart";
 import ScoreGauge from "@/components/ScoreGauge";
 import CitySearch from "@/components/CitySearch";
 import RoutePlanner from "@/components/RoutePlanner";
 
-const CITY_IMAGES: Record<string, string> = {
-  jaipur:
+const STATE_IMAGES: Record<string, string[]> = {
+  rajasthan: [
     "https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=1800&q=80",
-  delhi:
+    "https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1524492412937-b28074a5d7da?auto=format&fit=crop&w=1800&q=80",
+  ],
+  delhi_ncr: [
     "https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=1800&q=80",
-  chandigarh:
+    "https://images.unsplash.com/photo-1597040663342-45b6af3d91a5?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=1800&q=80",
+  ],
+  punjab_chandigarh: [
     "https://images.unsplash.com/photo-1508739773434-c26b3d09e071?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1609947017136-9daf32a5eb16?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1800&q=80",
+  ],
+  up: [
+    "https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1585135497273-1a86b09fe70e?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=1800&q=80",
+  ],
+  uttarakhand: [
+    "https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=1800&q=80",
+    "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1800&q=80",
+  ],
 };
+
+const CITY_STATE_INDEX: Record<string, { state: string; idx: number }> = {
+  jaipur: { state: "rajasthan", idx: 0 },
+  churu: { state: "rajasthan", idx: 1 },
+  udaipur: { state: "rajasthan", idx: 2 },
+  jodhpur: { state: "rajasthan", idx: 0 },
+  ajmer: { state: "rajasthan", idx: 1 },
+  bikaner: { state: "rajasthan", idx: 2 },
+  kota: { state: "rajasthan", idx: 0 },
+  delhi: { state: "delhi_ncr", idx: 0 },
+  gurugram: { state: "delhi_ncr", idx: 1 },
+  noida: { state: "delhi_ncr", idx: 2 },
+  chandigarh: { state: "punjab_chandigarh", idx: 0 },
+  amritsar: { state: "punjab_chandigarh", idx: 1 },
+  agra: { state: "up", idx: 0 },
+  lucknow: { state: "up", idx: 1 },
+  dehradun: { state: "uttarakhand", idx: 0 },
+};
+
+const CITY_ALIASES: Record<string, string> = {
+  "new delhi": "delhi",
+  "new-delhi": "delhi",
+  gurgaon: "gurugram",
+};
+
+const STATE_NAME_MAP: Record<string, string> = {
+  rajasthan: "rajasthan",
+  delhi: "delhi_ncr",
+  "national capital territory of delhi": "delhi_ncr",
+  haryana: "delhi_ncr",
+  punjab: "punjab_chandigarh",
+  chandigarh: "punjab_chandigarh",
+  "uttar pradesh": "up",
+  uttarakhand: "uttarakhand",
+};
+
+function getHeroImage(cityKey: string, stateHint = "") {
+  const normalized = cityKey.trim().toLowerCase();
+  const resolved = CITY_ALIASES[normalized] || normalized;
+  const entry = CITY_STATE_INDEX[resolved];
+  if (entry) {
+    const list = STATE_IMAGES[entry.state] || STATE_IMAGES.rajasthan;
+    return list[entry.idx % list.length];
+  }
+  const stateKey = STATE_NAME_MAP[stateHint.trim().toLowerCase()];
+  if (stateKey && STATE_IMAGES[stateKey]) {
+    return STATE_IMAGES[stateKey][0];
+  }
+  return STATE_IMAGES.rajasthan[0];
+}
 
 export default function HomePage() {
   const [city, setCity] = useState("jaipur");
+  const [heroCity, setHeroCity] = useState("jaipur");
+  const [heroStateHint, setHeroStateHint] = useState("");
+  const [selectionSeq, setSelectionSeq] = useState(0);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const geoLoadedRef = useRef(false);
+  const userSelectedRef = useRef(false);
 
   const [email, setEmail] = useState("");
   const [aqiThreshold, setAqiThreshold] = useState(250);
   const [alertStatus, setAlertStatus] = useState("");
 
-  useEffect(() => {
-    let active = true;
+  function handleSelectCity(nextCity: string) {
+    userSelectedRef.current = true;
     setLoading(true);
     setError("");
+    setCity(nextCity);
+    setHeroCity(nextCity);
+    setHeroStateHint("");
+    setSelectionSeq((n) => n + 1);
+  }
+
+  useEffect(() => {
+    let active = true;
+
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          try {
+            const { latitude, longitude } = pos.coords;
+            let cityLabel = "Your Location";
+            let stateHint = "";
+            try {
+              const geoRes = await fetch(
+                `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
+              );
+              if (geoRes.ok) {
+                const geo = await geoRes.json();
+                cityLabel = geo.city || geo.locality || geo.principalSubdivision || cityLabel;
+                stateHint = geo.principalSubdivision || "";
+              }
+            } catch {
+              // keep default label
+            }
+            const live = await fetchDashboardByCoords(latitude, longitude, cityLabel);
+            if (active && !userSelectedRef.current) {
+              geoLoadedRef.current = true;
+              setData(live);
+              setHeroCity(cityLabel);
+              setHeroStateHint(stateHint);
+              setError("");
+              setLoading(false);
+            }
+          } catch {
+            if (active && !userSelectedRef.current) setLoading(false);
+          }
+        },
+        () => {
+          // Permission denied or unavailable — falls back to default city fetch below
+        },
+        { timeout: 6000 }
+      );
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     fetchDashboard(city)
       .then((res) => {
-        if (active) setData(res);
+        if (!active) return;
+        if (geoLoadedRef.current && !userSelectedRef.current) return;
+        setData(res);
+        setError("");
       })
       .catch(() => {
-        if (active) setError("Unable to load live data. Please try again.");
+        if (!active) return;
+        if (geoLoadedRef.current && !userSelectedRef.current) return;
+        setError("Unable to load live data. Please try again.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -54,7 +193,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, [city]);
+  }, [city, selectionSeq]);
 
   async function handleSubscribe(e: React.FormEvent) {
     e.preventDefault();
@@ -74,13 +213,16 @@ export default function HomePage() {
     }
   }
 
+  const heroImage = getHeroImage(heroCity, heroStateHint);
+
   return (
     <div className="min-h-screen bg-[#F5F5F2] text-neutral-900">
       <section className="p-3 sm:p-5">
         <div className="relative mx-auto flex min-h-[540px] max-w-7xl flex-col justify-between overflow-hidden rounded-[2rem] bg-neutral-900 text-white shadow-xl">
           <img
-            src={CITY_IMAGES[city] || CITY_IMAGES.jaipur}
-            alt={data?.display_name || city}
+            key={heroImage}
+            src={heroImage}
+            alt={loading ? "-" : data?.display_name || heroCity}
             className="absolute inset-0 h-full w-full object-cover object-center transition-all duration-700"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/40 to-black/45" />
@@ -124,7 +266,7 @@ export default function HomePage() {
               className="max-w-3xl"
             >
               <p className="mb-3 text-sm font-medium uppercase tracking-widest text-white/80">
-                {data?.display_name ?? city} • Winter Outlook
+                {loading ? "-" : data?.display_name ?? "-"} • Live AQI &amp; Visibility
               </p>
               <h1 className="text-5xl font-bold leading-tight tracking-tight sm:text-6xl">
                 Plan every winter
@@ -134,7 +276,7 @@ export default function HomePage() {
             </motion.div>
 
             <div className="mt-7">
-              <CitySearch activeCity={city} onSelectCity={setCity} />
+              <CitySearch activeCity={city} onSelectCity={handleSelectCity} />
             </div>
 
             <div className="mt-10 grid grid-cols-3 gap-6 border-t border-white/20 pt-6 sm:max-w-2xl">

@@ -26,6 +26,14 @@ CITY_COORDS = {
     "udaipur": {"name": "Udaipur", "lat": 24.5854, "lon": 73.7125},
     "jodhpur": {"name": "Jodhpur", "lat": 26.2389, "lon": 73.0243},
     "agra": {"name": "Agra", "lat": 27.1767, "lon": 78.0081},
+    "gurugram": {"name": "Gurugram", "lat": 28.4595, "lon": 77.0266},
+    "noida": {"name": "Noida", "lat": 28.5355, "lon": 77.3910},
+    "ajmer": {"name": "Ajmer", "lat": 26.4499, "lon": 74.6399},
+    "bikaner": {"name": "Bikaner", "lat": 28.0229, "lon": 73.3119},
+    "kota": {"name": "Kota", "lat": 25.2138, "lon": 75.8648},
+    "amritsar": {"name": "Amritsar", "lat": 31.6340, "lon": 74.8723},
+    "lucknow": {"name": "Lucknow", "lat": 26.8467, "lon": 80.9462},
+    "dehradun": {"name": "Dehradun", "lat": 30.3165, "lon": 78.0322},
 }
 
 app = FastAPI(title="SardiSense API")
@@ -174,21 +182,97 @@ def list_cities():
     return summaries
 
 
+@app.get("/api/dashboard/coords")
+def get_dashboard_by_coords(
+    lat: float = Query(..., description="Latitude"),
+    lon: float = Query(..., description="Longitude"),
+    label: str = Query("Your Location", description="Detected city name"),
+):
+    w_url = (
+        f"https://api.open-meteo.com/v1/forecast"
+        f"?latitude={lat:.4f}&longitude={lon:.4f}"
+        f"&current=temperature_2m,relative_humidity_2m,visibility"
+        f"&hourly=temperature_2m,visibility"
+        f"&forecast_days=2&timezone=Asia%2FKolkata"
+    )
+    a_url = (
+        f"https://air-quality-api.open-meteo.com/v1/air-quality"
+        f"?latitude={lat:.4f}&longitude={lon:.4f}"
+        f"&current=pm2_5,us_aqi"
+        f"&hourly=pm2_5,us_aqi"
+        f"&forecast_days=2&timezone=Asia%2FKolkata"
+    )
+    weather = _fetch_json(w_url)
+    air = _fetch_json(a_url)
+
+    cw = weather.get("current", {})
+    ca = air.get("current", {})
+    temp_c = float(cw.get("temperature_2m", 15.0))
+    humidity = float(cw.get("relative_humidity_2m", 50.0))
+    visibility_m = float(cw.get("visibility", 5000.0))
+    pm25 = float(ca.get("pm2_5", 0.0))
+    aqi = float(ca.get("us_aqi", 0.0))
+
+    scoring = calculate_score(temp_c, visibility_m, aqi)
+    wh = weather.get("hourly", {})
+    ah = air.get("hourly", {})
+    times = wh.get("time", [])
+
+    current_time_str = cw.get("time", "")
+    start_key = current_time_str[:13] + ":00" if current_time_str else ""
+    start_idx = times.index(start_key) if start_key in times else 0
+    end_idx = start_idx + 24
+
+    hourly = [
+        {
+            "time": t.split("T")[-1] if "T" in t else t,
+            "temp_c": float(wh.get("temperature_2m", [])[i] or 0),
+            "visibility_m": float(wh.get("visibility", [])[i] or 0),
+            "aqi": float(ah.get("us_aqi", [])[i] or 0),
+            "pm25": float(ah.get("pm2_5", [])[i] or 0),
+        }
+        for i, t in enumerate(times[start_idx:end_idx], start=start_idx)
+    ]
+
+    return {
+        "city": label.lower().replace(" ", "-"),
+        "display_name": label,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "temp_c": temp_c,
+        "humidity": humidity,
+        "visibility_m": visibility_m,
+        "pm25": pm25,
+        "aqi": aqi,
+        "comfort_score": scoring["comfort_score"],
+        "risk_level": scoring["risk_level"],
+        "brief": scoring["brief"],
+        "hourly": hourly,
+    }
+
+
 @app.get("/api/dashboard/{city}")
 def get_dashboard(city: str):
     city_key = city.lower().strip()
-    if city_key not in SUPPORTED_CITIES:
-        raise HTTPException(status_code=404, detail="City not supported")
-    table = dynamodb.Table(SNAPSHOTS_TABLE)
-    resp = table.query(
-        KeyConditionExpression=Key("city").eq(city_key),
-        ScanIndexForward=False,
-        Limit=1,
-    )
-    items = resp.get("Items", [])
-    if not items:
-        raise HTTPException(status_code=404, detail="No snapshot found for city")
-    return from_decimal(items[0])
+    if city_key in SUPPORTED_CITIES:
+        table = dynamodb.Table(SNAPSHOTS_TABLE)
+        resp = table.query(
+            KeyConditionExpression=Key("city").eq(city_key),
+            ScanIndexForward=False,
+            Limit=1,
+        )
+        items = resp.get("Items", [])
+        if items:
+            return from_decimal(items[0])
+
+    if city_key in CITY_COORDS:
+        coords = CITY_COORDS[city_key]
+        return get_dashboard_by_coords(
+            lat=float(coords["lat"]),
+            lon=float(coords["lon"]),
+            label=str(coords["name"]),
+        )
+
+    raise HTTPException(status_code=404, detail="City not supported")
 
 
 @app.get("/api/route")

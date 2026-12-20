@@ -40,14 +40,14 @@ def collect_city_data(city_key: str, coords: dict) -> dict:
         f"?latitude={coords['lat']}&longitude={coords['lon']}"
         f"&current=temperature_2m,relative_humidity_2m,visibility"
         f"&hourly=temperature_2m,visibility"
-        f"&forecast_days=1&timezone=Asia%2FKolkata"
+        f"&forecast_days=2&timezone=Asia%2FKolkata"
     )
     aqi_url = (
         f"https://air-quality-api.open-meteo.com/v1/air-quality"
         f"?latitude={coords['lat']}&longitude={coords['lon']}"
         f"&current=pm2_5,us_aqi"
         f"&hourly=pm2_5,us_aqi"
-        f"&forecast_days=1&timezone=Asia%2FKolkata"
+        f"&forecast_days=2&timezone=Asia%2FKolkata"
     )
 
     weather = fetch_json(weather_url)
@@ -66,16 +66,23 @@ def collect_city_data(city_key: str, coords: dict) -> dict:
 
     w_hourly = weather.get("hourly", {})
     a_hourly = air.get("hourly", {})
-    times = w_hourly.get("time", [])[:24]
-    hourly = []
-    for idx, t in enumerate(times):
-        hourly.append({
+    times = w_hourly.get("time", [])
+
+    current_time_str = current_w.get("time", "")
+    start_key = current_time_str[:13] + ":00" if current_time_str else ""
+    start_idx = times.index(start_key) if start_key in times else 0
+    end_idx = start_idx + 24
+
+    hourly = [
+        {
             "time": t.split("T")[-1] if "T" in t else t,
-            "temp_c": float(w_hourly.get("temperature_2m", [0] * 24)[idx] or 0),
-            "visibility_m": float(w_hourly.get("visibility", [0] * 24)[idx] or 0),
-            "aqi": float(a_hourly.get("us_aqi", [0] * 24)[idx] or 0),
-            "pm25": float(a_hourly.get("pm2_5", [0] * 24)[idx] or 0),
-        })
+            "temp_c": float(w_hourly.get("temperature_2m", [])[idx] or 0),
+            "visibility_m": float(w_hourly.get("visibility", [])[idx] or 0),
+            "aqi": float(a_hourly.get("us_aqi", [])[idx] or 0),
+            "pm25": float(a_hourly.get("pm2_5", [])[idx] or 0),
+        }
+        for idx, t in enumerate(times[start_idx:end_idx], start=start_idx)
+    ]
 
     timestamp = datetime.now(timezone.utc).isoformat()
     return {

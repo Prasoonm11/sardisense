@@ -7,6 +7,18 @@ const SUPPORTED = [
   { key: "jaipur", label: "Jaipur" },
   { key: "delhi", label: "New Delhi" },
   { key: "chandigarh", label: "Chandigarh" },
+  { key: "churu", label: "Churu" },
+  { key: "udaipur", label: "Udaipur" },
+  { key: "jodhpur", label: "Jodhpur" },
+  { key: "agra", label: "Agra" },
+  { key: "gurugram", label: "Gurugram" },
+  { key: "noida", label: "Noida" },
+  { key: "ajmer", label: "Ajmer" },
+  { key: "bikaner", label: "Bikaner" },
+  { key: "kota", label: "Kota" },
+  { key: "amritsar", label: "Amritsar" },
+  { key: "lucknow", label: "Lucknow" },
+  { key: "dehradun", label: "Dehradun" },
 ];
 
 interface Props {
