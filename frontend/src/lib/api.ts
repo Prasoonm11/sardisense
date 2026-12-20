@@ -27,12 +27,54 @@ export interface DashboardData {
   hourly: HourlyPoint[];
 }
 
+export interface RouteCheckpoint {
+  label: string;
+  lat: number;
+  lon: number;
+  time: string;
+  temp_c: number;
+  visibility_m: number;
+  pm25: number;
+  aqi: number;
+  comfort_score: number;
+  risk_level: "Good" | "Moderate" | "Poor" | "Severe";
+}
+
+export interface RouteForecast {
+  origin: string;
+  destination: string;
+  departure_time: string;
+  route_score: number;
+  worst_visibility_m: number;
+  avg_aqi: number;
+  checkpoints: RouteCheckpoint[];
+}
+
 export async function fetchDashboard(city: string): Promise<DashboardData> {
   const res = await fetch(`${API_BASE}/api/dashboard/${city}`, {
     cache: "no-store",
   });
   if (!res.ok) {
     throw new Error("Failed to load city data");
+  }
+  return res.json();
+}
+
+export async function fetchRouteForecast(
+  origin: string,
+  destination: string,
+  departureTime: string
+): Promise<RouteForecast> {
+  const params = new URLSearchParams({
+    origin,
+    destination,
+    departure_time: departureTime,
+  });
+  const res = await fetch(`${API_BASE}/api/route?${params.toString()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error("Failed to load route forecast");
   }
   return res.json();
 }

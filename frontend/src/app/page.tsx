@@ -16,6 +16,7 @@ import { fetchDashboard, subscribeAlert, type DashboardData } from "@/lib/api";
 import FogChart from "@/components/FogChart";
 import ScoreGauge from "@/components/ScoreGauge";
 import CitySearch from "@/components/CitySearch";
+import RoutePlanner from "@/components/RoutePlanner";
 
 const CITY_IMAGES: Record<string, string> = {
   jaipur:
@@ -96,6 +97,9 @@ export default function HomePage() {
                 </a>
                 <a href="#trends" className="hover:text-white">
                   Trends
+                </a>
+                <a href="#routes" className="hover:text-white">
+                  Routes
                 </a>
               </div>
             </div>
@@ -236,6 +240,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <RoutePlanner />
 
       <section id="trends" className="mx-auto max-w-7xl px-6 pb-16 sm:px-10">
         <div className="mb-8 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
