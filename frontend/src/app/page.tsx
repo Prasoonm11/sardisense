@@ -383,8 +383,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      <RoutePlanner />
-
       <section id="trends" className="mx-auto max-w-7xl px-6 pb-16 sm:px-10">
         <div className="mb-8 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <h2 className="text-3xl font-bold tracking-tight">Next 24 Hours</h2>
@@ -416,6 +414,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <RoutePlanner />
 
       <section id="alerts" className="mx-auto max-w-7xl px-6 pb-16 sm:px-10">
         <div className="grid items-center gap-8 overflow-hidden rounded-[2rem] bg-neutral-900 p-8 text-white sm:p-12 lg:grid-cols-2">
