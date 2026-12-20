@@ -3,6 +3,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { ArrowRight, CalendarClock, Eye, Wind, Thermometer, Navigation } from "lucide-react";
 import { fetchRouteForecast, type RouteForecast } from "@/lib/api";
+import RouteMapClient from "@/components/RouteMapClient";
+
 
 const ROUTE_CITIES = [
   { key: "jaipur", label: "Jaipur" },
@@ -260,6 +262,11 @@ export default function RoutePlanner() {
             </p>
             <p className="mt-1 text-sm text-neutral-300">{result.duration_note}</p>
             </div>
+
+            <div className="mb-6">
+                <RouteMapClient checkpoints={result.checkpoints} />
+            </div>
+
 
 
             <div className="grid gap-4 md:grid-cols-3">
